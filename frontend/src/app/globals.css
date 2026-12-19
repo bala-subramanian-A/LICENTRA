@@ -1,26 +1,393 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #f4f7fb;
+  --foreground: #101827;
+  --surface: #ffffff;
+  --surface-muted: #edf2f6;
+  --border: #e2e8f0;
+  --border-strong: #cbd5e1;
+
+  --midnight-950: #0b1220;
+  --midnight-900: #101827;
+  --midnight-850: #14243a;
+  --midnight-800: #1a2d47;
+
+  --primary: #0b1220;
+  --primary-hover: #14243a;
+  --primary-foreground: #ffffff;
+
+  --accent: #078674;
+  --accent-electric: #08bfa5;
+  --accent-bright: #2dd4bf;
+  --accent-emerald: #10b981;
+  --accent-soft: #e8f2f2;
+
+  --info: #0284c7;
+  --info-soft: #f0f9ff;
+  --muted: #64748b;
+  --muted-foreground: #475569;
+  --danger: #b91c1c;
+  --danger-soft: #fef2f2;
+  --warning: #b45309;
+  --warning-soft: #fffbeb;
+  --success: #059669;
+  --success-soft: #ecfdf5;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-surface: var(--surface);
+  --color-surface-muted: var(--surface-muted);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-display: var(--font-plus-jakarta), var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  scroll-behavior: smooth;
 }
 
 body {
-  background: var(--background);
+  background-color: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-sans);
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+/* Architectural fine grid patterns */
+.bg-grid-dark {
+  background-image:
+    linear-gradient(to right, rgba(148, 163, 184, 0.08) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(148, 163, 184, 0.08) 1px, transparent 1px);
+  background-size: 40px 40px;
+}
+
+.bg-grid-light {
+  background-image:
+    linear-gradient(to right, rgba(15, 23, 42, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(15, 23, 42, 0.045) 1px, transparent 1px);
+  background-size: 36px 36px;
+}
+
+/* Subtle atmospheric lighting for midnight surfaces */
+.bg-midnight-atmosphere {
+  background-color: var(--midnight-950);
+  background-image:
+    radial-gradient(ellipse 72% 58% at 15% -5%, rgba(8, 191, 165, 0.2), transparent 65%),
+    radial-gradient(ellipse 55% 45% at 88% 12%, rgba(20, 36, 58, 0.85), transparent 60%),
+    radial-gradient(ellipse 60% 50% at 50% 100%, rgba(8, 191, 165, 0.1), transparent 65%);
+}
+
+/* Restrained entrance & ambient keyframes */
+@keyframes licentra-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes licentra-float-slow {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes licentra-beacon {
+  0%, 100% {
+    opacity: 0.75;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.15);
+  }
+}
+
+@keyframes licentra-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-fade-up {
+  animation: licentra-fade-up 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-pop-in {
+  animation: licentra-pop-in 0.2s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-fade-up-delay-1 {
+  animation: licentra-fade-up 0.55s cubic-bezier(0.16, 1, 0.3, 1) 0.08s both;
+}
+
+.animate-fade-up-delay-2 {
+  animation: licentra-fade-up 0.55s cubic-bezier(0.16, 1, 0.3, 1) 0.16s both;
+}
+
+.animate-float-slow {
+  animation: licentra-float-slow 7s ease-in-out infinite;
+}
+
+.animate-beacon {
+  animation: licentra-beacon 2.8s ease-in-out infinite;
+}
+
+/* Reusable LICENTRA Micro-Interactions */
+.licentra-btn-motion {
+  transition:
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 220ms ease,
+    border-color 220ms ease,
+    color 220ms ease;
+}
+
+.licentra-card-interactive {
+  transition:
+    transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 240ms ease,
+    background-color 240ms ease;
+}
+
+.licentra-icon-arrow,
+.licentra-icon-interactive {
+  transition:
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 200ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .licentra-btn-motion:not(:disabled):hover {
+    transform: translateY(-2px);
+  }
+
+  .licentra-card-interactive:hover {
+    transform: translateY(-2px);
+    border-color: rgba(13, 148, 136, 0.35);
+    box-shadow:
+      0 12px 28px -8px rgba(11, 18, 34, 0.1),
+      0 4px 12px -4px rgba(13, 148, 136, 0.1);
+  }
+
+  .licentra-btn-motion:not(:disabled):hover .licentra-icon-arrow,
+  .licentra-card-interactive:hover .licentra-icon-arrow,
+  .group:hover .licentra-icon-arrow,
+  a:hover .licentra-icon-arrow {
+    transform: translateX(3px);
+  }
+
+  .group:hover .licentra-icon-interactive {
+    transform: scale(1.06);
+  }
+}
+
+.licentra-btn-motion:not(:disabled):active {
+  transform: translateY(0) scale(0.98);
+}
+
+/* Subtle atmospheric canvas for workspace so frosted glass cards visibly refract light */
+.bg-workspace-atmosphere {
+  background-color: #f4f7fb;
+  background-image:
+    radial-gradient(ellipse 58% 42% at 14% 4%, rgba(8, 191, 165, 0.12), transparent 65%),
+    radial-gradient(ellipse 46% 36% at 88% 10%, rgba(20, 36, 58, 0.06), transparent 62%),
+    radial-gradient(ellipse 55% 40% at 65% 88%, rgba(8, 191, 165, 0.08), transparent 65%);
+}
+
+/* 60/40 Selective Glassmorphism Surfaces */
+.licentra-sidebar-active-glass {
+  background: linear-gradient(
+    135deg,
+    rgba(45, 212, 191, 0.24) 0%,
+    rgba(13, 148, 136, 0.13) 100%
+  );
+  border-color: rgba(94, 234, 212, 0.44);
+  backdrop-filter: blur(14px) saturate(160%);
+  -webkit-backdrop-filter: blur(14px) saturate(160%);
+  box-shadow:
+    0 8px 24px -6px rgba(20, 184, 166, 0.36),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+.licentra-sidebar-footer-glass {
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.08) 0%,
+    rgba(20, 184, 166, 0.08) 100%
+  );
+  border-color: rgba(45, 212, 191, 0.28);
+  backdrop-filter: blur(12px) saturate(150%);
+  -webkit-backdrop-filter: blur(12px) saturate(150%);
+  box-shadow:
+    0 10px 26px -10px rgba(0, 0, 0, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.licentra-hero-glass {
+  border-color: rgba(45, 212, 191, 0.3);
+  box-shadow:
+    0 24px 56px -16px rgba(5, 9, 18, 0.52),
+    0 0 0 1px rgba(255, 255, 255, 0.08) inset,
+    inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+.licentra-dark-glass {
+  background: linear-gradient(
+    155deg,
+    rgba(13, 21, 38, 0.78) 0%,
+    rgba(8, 13, 26, 0.86) 100%
+  );
+  border-color: rgba(255, 255, 255, 0.18);
+  backdrop-filter: blur(22px) saturate(165%);
+  -webkit-backdrop-filter: blur(22px) saturate(165%);
+  box-shadow:
+    0 28px 80px rgba(0, 0, 0, 0.65),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+
+.licentra-stat-glass,
+.licentra-glass-card {
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.72) 0%,
+    rgba(240, 253, 250, 0.54) 100%
+  );
+  border-color: rgba(255, 255, 255, 0.82);
+  backdrop-filter: blur(18px) saturate(175%);
+  -webkit-backdrop-filter: blur(18px) saturate(175%);
+  box-shadow:
+    0 8px 28px -8px rgba(11, 18, 34, 0.1),
+    0 0 0 1px rgba(13, 148, 136, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  transition:
+    transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 240ms ease,
+    background 240ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .licentra-stat-glass:hover,
+  .licentra-glass-card:hover {
+    transform: translateY(-2px);
+    background: linear-gradient(
+      145deg,
+      rgba(255, 255, 255, 0.86) 0%,
+      rgba(240, 253, 250, 0.7) 100%
+    );
+    border-color: rgba(20, 184, 166, 0.42);
+    box-shadow:
+      0 18px 36px -10px rgba(11, 18, 34, 0.16),
+      0 6px 16px -4px rgba(13, 148, 136, 0.18),
+      0 0 0 1px rgba(13, 148, 136, 0.22),
+      inset 0 1px 0 rgba(255, 255, 255, 1);
+  }
+}
+
+.licentra-topbar-glass {
+  background-color: rgba(255, 255, 255, 0.72);
+  border-color: rgba(226, 232, 240, 0.75);
+  backdrop-filter: blur(18px) saturate(170%);
+  -webkit-backdrop-filter: blur(18px) saturate(170%);
+  box-shadow:
+    0 4px 24px -10px rgba(11, 18, 34, 0.08),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.65);
+}
+
+.licentra-dropdown-glass {
+  background: linear-gradient(
+    160deg,
+    rgba(255, 255, 255, 0.84) 0%,
+    rgba(248, 250, 252, 0.76) 100%
+  );
+  border-color: rgba(255, 255, 255, 0.85);
+  backdrop-filter: blur(24px) saturate(185%);
+  -webkit-backdrop-filter: blur(24px) saturate(185%);
+  box-shadow:
+    0 24px 56px -12px rgba(11, 18, 34, 0.24),
+    0 8px 20px -6px rgba(13, 148, 136, 0.14),
+    0 0 0 1px rgba(148, 163, 184, 0.25),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+.licentra-floating-glass {
+  background-color: rgba(255, 255, 255, 0.86);
+  border-color: rgba(255, 255, 255, 0.85);
+  backdrop-filter: blur(20px) saturate(175%);
+  -webkit-backdrop-filter: blur(20px) saturate(175%);
+  box-shadow:
+    0 22px 54px -12px rgba(11, 18, 34, 0.24),
+    0 0 0 1px rgba(13, 148, 136, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+/* Subtle custom scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
