@@ -6,6 +6,7 @@ import { useParams, useRouter } from "next/navigation";
 import {
   ArrowLeft,
   CheckCircle2,
+  Download,
   FileBarChart2,
   FolderOpen,
   RotateCcw,
@@ -26,7 +27,7 @@ import {
 } from "@/components/ui/Card";
 import { SkeletonCard } from "@/components/ui/Skeleton";
 import { EmptyState, ErrorState } from "@/components/ui/StateViews";
-import { assessmentsApi } from "@/lib/api/services";
+import { assessmentsApi, reportsApi } from "@/lib/api/services";
 import { COMPLIANCE_DISCLAIMER } from "@/lib/mock/data";
 import { formatDate } from "@/lib/utils";
 import type { AssessmentResult } from "@/types";
@@ -39,6 +40,7 @@ export default function AssessmentResultsPage() {
     workspace,
     isBackendConfigured,
     isLoadingData,
+    verifyAssessmentPacket,
     generateReportForAssessment,
   } = useWorkspace();
   const { notify } = useToast();
@@ -49,6 +51,7 @@ export default function AssessmentResultsPage() {
   const [loadingResult, setLoadingResult] = React.useState(false);
   const [resultError, setResultError] = React.useState<string | null>(null);
   const [isGeneratingReport, setIsGeneratingReport] = React.useState(false);
+  const [packetVerifiedChecked, setPacketVerifiedChecked] = React.useState(false);
 
   const assessment = workspace.assessments.find((a) => a.id === params.id);
   const result = cachedResult ?? fetchedResult;
@@ -292,6 +295,149 @@ export default function AssessmentResultsPage() {
           ))}
         </CardContent>
       </Card>
+
+      {/* Pre-Filled Legal FSSAI Form A / Form B Review & Mandatory Verification Gate */}
+      {result.fssaiPacket && (
+        <Card className="border-2 border-teal-600/25">
+          <CardHeader>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <CardTitle>{result.fssaiPacket.formTitle}</CardTitle>
+                <CardDescription>
+                  Pre-filled from your verified business profile and assessment answers. Verify every field before generating your legal filing PDF.
+                </CardDescription>
+              </div>
+              <Badge variant={result.fssaiPacket.verifiedByUser ? "success" : "warning"}>
+                {result.fssaiPacket.verifiedByUser ? "Verified by You" : "Pending Final Verification"}
+              </Badge>
+            </div>
+          </CardHeader>
+
+          <CardContent className="space-y-5">
+            {result.aiExplanation && (
+              <div className="rounded-xl border border-border bg-teal-50/50 px-4 py-3 text-xs text-foreground leading-relaxed">
+                <span className="font-semibold">AI Guidance Note: </span>
+                {result.aiExplanation}
+              </div>
+            )}
+
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {result.fssaiPacket.fields.map((field) => (
+                <div
+                  key={field.key}
+                  className="rounded-xl border border-border bg-slate-50/60 p-3 text-xs"
+                >
+                  <p className="font-medium text-muted-foreground">{field.label}</p>
+                  <p className="mt-1 font-semibold text-foreground break-words">
+                    {field.value || "—"}
+                  </p>
+                </div>
+              ))}
+            </div>
+
+            {(() => {
+              const bizDocs = workspace.documents.filter(
+                (d) => d.businessId === result.businessId
+              );
+              const pendingCount = bizDocs.filter((d) => d.status === "pending").length;
+              return (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface px-4 py-3 text-xs">
+                  <span>
+                    <span className="font-semibold text-foreground">
+                      Document Uploads for {result.businessName}:
+                    </span>{" "}
+                    {bizDocs.length - pendingCount} of {bizDocs.length} uploaded/ready
+                  </span>
+                  <Link
+                    href="/documents"
+                    className="font-semibold text-accent hover:underline"
+                  >
+                    Upload Missing Documents &rarr;
+                  </Link>
+                </div>
+              );
+            })()}
+
+            <label className="flex items-start gap-2.5 rounded-xl border border-teal-600/25 bg-teal-50/50 p-3.5 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={result.fssaiPacket.verifiedByUser || packetVerifiedChecked}
+                disabled={result.fssaiPacket.verifiedByUser}
+                onChange={(e) => setPacketVerifiedChecked(e.target.checked)}
+                className="mt-0.5 h-4 w-4 accent-teal-600"
+              />
+              <span className="text-xs font-medium text-foreground">
+                I have reviewed all auto-filled FSSAI {result.fssaiPacket.formType === "form_a" ? "Form A" : "Form B"} fields and confirm they are accurate prior to generating the official filing dossier PDF.
+              </span>
+            </label>
+
+            <div className="flex flex-wrap items-center justify-end gap-2.5">
+              <Button
+                type="button"
+                variant="primary"
+                size="md"
+                isLoading={isGeneratingReport}
+                disabled={
+                  !assessment ||
+                  (!result.fssaiPacket.verifiedByUser && !packetVerifiedChecked)
+                }
+                onClick={async () => {
+                  if (!assessment) return;
+                  setIsGeneratingReport(true);
+                  if (!result.fssaiPacket?.verifiedByUser) {
+                    const verifyRes = await verifyAssessmentPacket(assessment.id);
+                    if (!verifyRes.ok) {
+                      setIsGeneratingReport(false);
+                      notify({
+                        variant: "error",
+                        title: "Verification failed",
+                        description: verifyRes.error,
+                      });
+                      return;
+                    }
+                    setFetchedResult((prev) =>
+                      prev ? { ...prev, fssaiPacket: verifyRes.data ?? prev.fssaiPacket } : prev
+                    );
+                  }
+                  const reportRes = await generateReportForAssessment(assessment.id);
+                  setIsGeneratingReport(false);
+                  if (!reportRes.ok || !reportRes.data) {
+                    notify({
+                      variant: "error",
+                      title: "Unable to generate PDF",
+                      description: reportRes.error,
+                    });
+                    return;
+                  }
+                  try {
+                    const { blob, filename } = await reportsApi.downloadPdf(
+                      reportRes.data.id,
+                      session?.access_token
+                    );
+                    const url = URL.createObjectURL(blob);
+                    const anchor = document.createElement("a");
+                    anchor.href = url;
+                    anchor.download = filename;
+                    anchor.click();
+                    URL.revokeObjectURL(url);
+                  } catch {
+                    // User can still download from /reports
+                  }
+                  notify({
+                    variant: "success",
+                    title: "Pre-Filled FSSAI PDF Ready",
+                    description: "Verified packet generated and saved in Reports.",
+                  });
+                  router.push("/reports");
+                }}
+                leftIcon={<Download className="h-4 w-4" />}
+              >
+                Verify &amp; Generate Pre-Filled FSSAI PDF
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       <div className="flex items-start gap-3 rounded-xl border border-border bg-surface px-5 py-4 text-xs text-muted-foreground">
         <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-accent" />

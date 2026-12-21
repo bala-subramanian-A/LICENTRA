@@ -9,19 +9,23 @@ import {
   documentsApi,
   reportsApi,
   type BusinessInput,
+  type BusinessUpdateInput,
 } from "@/lib/api/services";
+import { ApiRequestError } from "@/lib/api/client";
 import { getApiBaseUrl } from "@/lib/env";
 import type {
   AssessmentSummary,
   BusinessProfile,
   ComplianceReport,
+  DocumentItem,
   DocumentStatus,
+  FssaiFormPacket,
   UserProfile,
   WorkspaceSettings,
   WorkspaceState,
 } from "@/types";
 
-export type { BusinessInput };
+export type { BusinessInput, BusinessUpdateInput };
 
 export interface ActionFeedback<T = void> {
   ok: boolean;
@@ -58,7 +62,7 @@ interface WorkspaceContextValue {
   createBusiness: (input: BusinessInput) => Promise<ActionFeedback<BusinessProfile>>;
   updateBusiness: (
     id: string,
-    input: BusinessInput
+    input: BusinessUpdateInput
   ) => Promise<ActionFeedback<BusinessProfile>>;
   deleteBusiness: (id: string) => Promise<ActionFeedback>;
   createAssessment: (
@@ -73,6 +77,17 @@ interface WorkspaceContextValue {
     assessmentId: string,
     answers: Record<string, string | string[]>
   ) => Promise<ActionFeedback>;
+  verifyAssessmentPacket: (
+    assessmentId: string
+  ) => Promise<ActionFeedback<FssaiFormPacket>>;
+  uploadDocument: (input: {
+    businessId: string;
+    title: string;
+    category: string;
+    documentId?: string;
+    notes?: string;
+    file: File;
+  }) => Promise<ActionFeedback<DocumentItem>>;
   updateDocumentStatus: (
     docId: string,
     status: DocumentStatus
@@ -120,19 +135,40 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     setApiError(null);
 
     try {
-      const [businesses, assessments, documents, reports] = await Promise.all([
-        businessesApi.list(accessToken),
-        assessmentsApi.list(accessToken),
-        documentsApi.list(accessToken),
-        reportsApi.list(accessToken),
-      ]);
+      const [businessesRes, assessmentsRes, documentsRes, reportsRes] =
+        await Promise.allSettled([
+          businessesApi.list(accessToken),
+          assessmentsApi.list(accessToken),
+          documentsApi.list(accessToken),
+          reportsApi.list(accessToken),
+        ]);
+
+      if (businessesRes.status === "rejected") {
+        throw businessesRes.reason;
+      }
+
+      const unwrapOptionalList = <T,>(
+        result: PromiseSettledResult<T[]>,
+        fallback: T[]
+      ): T[] => {
+        if (result.status === "fulfilled") {
+          return result.value;
+        }
+        if (
+          result.reason instanceof ApiRequestError &&
+          result.reason.status === 404
+        ) {
+          return fallback;
+        }
+        return fallback;
+      };
 
       setState((prev) => ({
         ...prev,
-        businesses,
-        assessments,
-        documents,
-        reports,
+        businesses: businessesRes.value,
+        assessments: unwrapOptionalList(assessmentsRes, prev.assessments),
+        documents: unwrapOptionalList(documentsRes, prev.documents),
+        reports: unwrapOptionalList(reportsRes, prev.reports),
         profile: user ?? prev.profile,
       }));
     } catch (err) {
@@ -193,7 +229,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const updateBusiness = React.useCallback(
     async (
       id: string,
-      input: BusinessInput
+      input: BusinessUpdateInput
     ): Promise<ActionFeedback<BusinessProfile>> => {
       if (!isBackendConfigured) {
         return { ok: false, error: BACKEND_UNAVAILABLE_ERROR };
@@ -311,12 +347,23 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
           answers,
           accessToken
         );
+        const refreshedDocs = await documentsApi
+          .list(accessToken)
+          .catch(() => null);
         setState((prev) => ({
           ...prev,
           results: { ...prev.results, [assessmentId]: result },
           assessments: prev.assessments.map((a) =>
-            a.id === assessmentId ? { ...a, status: "completed" } : a
+            a.id === assessmentId
+              ? {
+                  ...a,
+                  status: "completed",
+                  recommendedTierLabel: result.tierTitle,
+                  progressPercent: 100,
+                }
+              : a
           ),
+          documents: refreshedDocs ?? prev.documents,
         }));
         return { ok: true };
       } catch (err) {
@@ -324,6 +371,79 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
           ok: false,
           error:
             err instanceof Error ? err.message : "Failed to submit assessment.",
+        };
+      }
+    },
+    [isBackendConfigured, accessToken]
+  );
+
+  const verifyAssessmentPacket = React.useCallback(
+    async (assessmentId: string): Promise<ActionFeedback<FssaiFormPacket>> => {
+      if (!isBackendConfigured) {
+        return { ok: false, error: BACKEND_UNAVAILABLE_ERROR };
+      }
+      try {
+        const verifiedPacket = await assessmentsApi.verifyPacket(
+          assessmentId,
+          accessToken
+        );
+        setState((prev) => {
+          const existingResult = prev.results[assessmentId];
+          if (!existingResult) return prev;
+          return {
+            ...prev,
+            results: {
+              ...prev.results,
+              [assessmentId]: {
+                ...existingResult,
+                fssaiPacket: verifiedPacket,
+              },
+            },
+          };
+        });
+        return { ok: true, data: verifiedPacket };
+      } catch (err) {
+        return {
+          ok: false,
+          error:
+            err instanceof Error
+              ? err.message
+              : "Failed to verify pre-filled FSSAI packet.",
+        };
+      }
+    },
+    [isBackendConfigured, accessToken]
+  );
+
+  const uploadDocument = React.useCallback(
+    async (input: {
+      businessId: string;
+      title: string;
+      category: string;
+      documentId?: string;
+      notes?: string;
+      file: File;
+    }): Promise<ActionFeedback<DocumentItem>> => {
+      if (!isBackendConfigured) {
+        return { ok: false, error: BACKEND_UNAVAILABLE_ERROR };
+      }
+      try {
+        const saved = await documentsApi.upload(input, accessToken);
+        setState((prev) => {
+          const exists = prev.documents.some((d) => d.id === saved.id);
+          return {
+            ...prev,
+            documents: exists
+              ? prev.documents.map((d) => (d.id === saved.id ? saved : d))
+              : [saved, ...prev.documents],
+          };
+        });
+        return { ok: true, data: saved };
+      } catch (err) {
+        return {
+          ok: false,
+          error:
+            err instanceof Error ? err.message : "Failed to upload document.",
         };
       }
     },
@@ -429,10 +549,14 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
 
       const now = new Date().toISOString();
       const biz = state.businesses.find((b) => b.id === businessId);
+      const history = state.assistantMessages.slice(-8).map((msg) => ({
+        role: msg.role,
+        content: msg.content,
+      }));
 
       try {
         const reply = await assistantApi.sendMessage(
-          { prompt: trimmed, businessId },
+          { prompt: trimmed, businessId, history },
           accessToken
         );
         setState((prev) => ({
@@ -460,7 +584,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         };
       }
     },
-    [isBackendConfigured, accessToken, state.businesses]
+    [isBackendConfigured, accessToken, state.businesses, state.assistantMessages]
   );
 
   const clearAssistantChat = React.useCallback(() => {
@@ -498,6 +622,8 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       createAssessment,
       saveAssessmentAnswers,
       submitAssessment,
+      verifyAssessmentPacket,
+      uploadDocument,
       updateDocumentStatus,
       deleteDocument,
       generateReportForAssessment,
@@ -520,6 +646,8 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       createAssessment,
       saveAssessmentAnswers,
       submitAssessment,
+      verifyAssessmentPacket,
+      uploadDocument,
       updateDocumentStatus,
       deleteDocument,
       generateReportForAssessment,

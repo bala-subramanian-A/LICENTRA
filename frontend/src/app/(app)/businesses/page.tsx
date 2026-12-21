@@ -7,6 +7,7 @@ import {
   ClipboardCheck,
   Edit3,
   MapPin,
+  Mic,
   Plus,
   Search,
   Trash2,
@@ -96,13 +97,22 @@ export default function BusinessesPage() {
           </p>
         </div>
 
-        <Link
-          href="/businesses/new"
-          className={buttonStyles({ variant: "primary", size: "md" })}
-        >
-          <Plus className="h-4 w-4" aria-hidden="true" />
-          <span>Add Business</span>
-        </Link>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Link
+            href="/businesses/new?mode=voice"
+            className={buttonStyles({ variant: "outline", size: "md" })}
+          >
+            <Mic className="h-4 w-4 text-teal-600" aria-hidden="true" />
+            <span>Add with Voice</span>
+          </Link>
+          <Link
+            href="/businesses/new"
+            className={buttonStyles({ variant: "primary", size: "md" })}
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            <span>Add Business</span>
+          </Link>
+        </div>
       </div>
 
       {/* Filters Bar */}

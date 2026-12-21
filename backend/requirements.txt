@@ -3,3 +3,6 @@ uvicorn[standard]
 pydantic-settings
 python-dotenv
 supabase
+google-genai
+python-multipart
+fpdf2

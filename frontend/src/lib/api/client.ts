@@ -40,11 +40,12 @@ export async function apiRequest<T>(
 
   const { body, accessToken, headers: customHeaders, ...rest } = options;
   const headers = new Headers(customHeaders);
+  const isFormData = typeof FormData !== "undefined" && body instanceof FormData;
 
   if (!headers.has("Accept")) {
     headers.set("Accept", "application/json");
   }
-  if (body !== undefined && !headers.has("Content-Type")) {
+  if (body !== undefined && !isFormData && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
   if (accessToken) {
@@ -55,7 +56,12 @@ export async function apiRequest<T>(
   const response = await fetch(`${baseUrl}${normalizedPath}`, {
     ...rest,
     headers,
-    body: body !== undefined ? JSON.stringify(body) : undefined,
+    body:
+      body !== undefined
+        ? isFormData
+          ? body
+          : JSON.stringify(body)
+        : undefined,
   });
 
   const contentType = response.headers.get("content-type") ?? "";
@@ -63,13 +69,32 @@ export async function apiRequest<T>(
   const payload = isJson ? await response.json().catch(() => null) : null;
 
   if (!response.ok) {
-    const message =
-      (payload &&
-        typeof payload === "object" &&
-        "message" in payload &&
-        typeof payload.message === "string" &&
-        payload.message) ||
-      `Request failed with status ${response.status}`;
+    let detailMessage: string | undefined;
+    if (payload && typeof payload === "object") {
+      if ("message" in payload && typeof payload.message === "string") {
+        detailMessage = payload.message;
+      } else if ("detail" in payload) {
+        if (typeof payload.detail === "string") {
+          detailMessage = payload.detail;
+        } else if (Array.isArray(payload.detail)) {
+          const msgs = payload.detail
+            .map((item: unknown) =>
+              item &&
+              typeof item === "object" &&
+              "msg" in item &&
+              typeof (item as { msg?: unknown }).msg === "string"
+                ? (item as { msg: string }).msg
+                : null
+            )
+            .filter((msg: string | null): msg is string => Boolean(msg));
+          if (msgs.length > 0) {
+            detailMessage = msgs.join("; ");
+          }
+        }
+      }
+    }
+
+    const message = detailMessage || `Request failed with status ${response.status}`;
 
     throw new ApiRequestError({
       status: response.status,
@@ -86,5 +111,49 @@ export async function apiRequest<T>(
   }
 
   return payload as T;
+}
+
+export async function apiDownloadBlob(
+  path: string,
+  accessToken?: string | null
+): Promise<{ blob: Blob; filename: string }> {
+  const baseUrl = getApiBaseUrl();
+  if (!baseUrl) {
+    throw new ApiRequestError({
+      status: 503,
+      code: "API_NOT_CONFIGURED",
+      message:
+        "Backend API base URL is not configured. Set NEXT_PUBLIC_API_BASE_URL in frontend/.env.local.",
+    });
+  }
+
+  const headers = new Headers();
+  if (accessToken) {
+    headers.set("Authorization", `Bearer ${accessToken}`);
+  }
+
+  const normalizedPath = path.startsWith("/") ? path : `/${path}`;
+  const response = await fetch(`${baseUrl}${normalizedPath}`, {
+    method: "GET",
+    headers,
+  });
+
+  if (!response.ok) {
+    const payload = await response.json().catch(() => null);
+    const detail =
+      payload &&
+      typeof payload === "object" &&
+      "detail" in payload &&
+      typeof payload.detail === "string"
+        ? payload.detail
+        : `Download failed with status ${response.status}`;
+    throw new ApiRequestError({ status: response.status, message: detail });
+  }
+
+  const disposition = response.headers.get("content-disposition") || "";
+  const match = disposition.match(/filename="?([^"]+)"?/i);
+  const filename = match?.[1] || "document.pdf";
+  const blob = await response.blob();
+  return { blob, filename };
 }
 

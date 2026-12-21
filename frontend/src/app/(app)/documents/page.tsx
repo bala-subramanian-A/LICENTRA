@@ -9,6 +9,7 @@ import {
   Trash2,
   Upload,
 } from "lucide-react";
+import { useAuth } from "@/components/providers/AuthProvider";
 import { useToast } from "@/components/providers/ToastProvider";
 import { useWorkspace } from "@/components/providers/WorkspaceProvider";
 import { Badge, type BadgeVariant } from "@/components/ui/Badge";
@@ -20,6 +21,7 @@ import { Select } from "@/components/ui/Select";
 import { SkeletonCard } from "@/components/ui/Skeleton";
 import { EmptyState } from "@/components/ui/StateViews";
 import { Textarea } from "@/components/ui/Textarea";
+import { documentsApi } from "@/lib/api/services";
 import { formatDate } from "@/lib/utils";
 import type { DocumentItem, DocumentStatus } from "@/types";
 
@@ -49,10 +51,12 @@ function formatBytes(bytes?: number): string {
 }
 
 export default function DocumentsPage() {
+  const { session } = useAuth();
   const {
     workspace,
     isBackendConfigured,
     isLoadingData,
+    uploadDocument,
     updateDocumentStatus,
     deleteDocument,
   } = useWorkspace();
@@ -71,9 +75,11 @@ export default function DocumentsPage() {
   );
 
   const [docBusinessId, setDocBusinessId] = React.useState("");
+  const [targetDocId, setTargetDocId] = React.useState<string | undefined>();
   const [docTitle, setDocTitle] = React.useState("");
   const [docCategory, setDocCategory] = React.useState(CATEGORIES[0]);
   const [docNotes, setDocNotes] = React.useState("");
+  const [selectedRawFile, setSelectedRawFile] = React.useState<File | null>(null);
   const [selectedFile, setSelectedFile] = React.useState<{
     name: string;
     type: string;
@@ -81,15 +87,36 @@ export default function DocumentsPage() {
     previewUrl?: string;
   } | null>(null);
   const [titleError, setTitleError] = React.useState<string | undefined>();
+  const [isUploading, setIsUploading] = React.useState(false);
 
   const effectiveDocBusinessId =
     docBusinessId || workspace.businesses[0]?.id || "";
+
+  function openUploadForDoc(doc?: DocumentItem) {
+    setTitleError(undefined);
+    setSelectedRawFile(null);
+    setSelectedFile(null);
+    if (doc) {
+      setTargetDocId(doc.id);
+      setDocBusinessId(doc.businessId);
+      setDocTitle(doc.title);
+      setDocCategory(doc.category);
+      setDocNotes(doc.notes ?? "");
+    } else {
+      setTargetDocId(undefined);
+      setDocTitle("");
+      setDocCategory(CATEGORIES[0]);
+      setDocNotes("");
+    }
+    setUploadOpen(true);
+  }
 
   function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     if (!file) return;
 
     const objectUrl = URL.createObjectURL(file);
+    setSelectedRawFile(file);
     setSelectedFile({
       name: file.name,
       type: file.type || "application/octet-stream",
@@ -101,28 +128,46 @@ export default function DocumentsPage() {
     }
   }
 
-  function handleUploadSubmit(event: React.FormEvent<HTMLFormElement>) {
+  async function handleUploadSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!docTitle.trim()) {
       setTitleError("Document title is required.");
       return;
     }
+    if (!selectedRawFile || !effectiveDocBusinessId) {
+      notify({
+        variant: "error",
+        title: "Missing file or business",
+        description: "Choose a business profile and a PDF/JPG/PNG file to upload.",
+      });
+      return;
+    }
     setTitleError(undefined);
 
-    if (!isBackendConfigured) {
+    setIsUploading(true);
+    const res = await uploadDocument({
+      businessId: effectiveDocBusinessId,
+      title: docTitle.trim(),
+      category: docCategory,
+      documentId: targetDocId,
+      notes: docNotes,
+      file: selectedRawFile,
+    });
+    setIsUploading(false);
+
+    if (!res.ok) {
       notify({
-        variant: "info",
-        title: "Document upload API unavailable",
-        description:
-          "Connect NEXT_PUBLIC_API_BASE_URL once backend storage endpoints are ready.",
+        variant: "error",
+        title: "Upload failed",
+        description: res.error,
       });
       return;
     }
 
     notify({
-      variant: "info",
-      title: "Upload endpoint pending",
-      description: "Document upload multipart wiring awaits backend API contract.",
+      variant: "success",
+      title: "Document uploaded",
+      description: `${docTitle.trim()} was stored securely.`,
     });
     setUploadOpen(false);
   }
@@ -161,7 +206,7 @@ export default function DocumentsPage() {
         <Button
           variant="primary"
           size="md"
-          onClick={() => setUploadOpen(true)}
+          onClick={() => openUploadForDoc()}
           leftIcon={<Upload className="h-4 w-4" />}
         >
           Upload Document
@@ -319,9 +364,33 @@ export default function DocumentsPage() {
                     </select>
 
                     <Button
+                      variant="primary"
+                      size="sm"
+                      onClick={() => openUploadForDoc(doc)}
+                      leftIcon={<Upload className="h-3.5 w-3.5" />}
+                    >
+                      {doc.fileName ? "Replace File" : "Upload File"}
+                    </Button>
+
+                    <Button
                       variant="outline"
                       size="sm"
-                      onClick={() => setPreviewDoc(doc)}
+                      onClick={async () => {
+                        if (doc.fileName && !doc.previewUrl) {
+                          try {
+                            const { blob } = await documentsApi.downloadBlob(
+                              doc.id,
+                              session?.access_token
+                            );
+                            const previewUrl = URL.createObjectURL(blob);
+                            setPreviewDoc({ ...doc, previewUrl });
+                            return;
+                          } catch {
+                            // Fall through to metadata preview
+                          }
+                        }
+                        setPreviewDoc(doc);
+                      }}
                       leftIcon={<Eye className="h-3.5 w-3.5" />}
                     >
                       Preview
@@ -419,7 +488,12 @@ export default function DocumentsPage() {
             >
               Cancel
             </Button>
-            <Button type="submit" variant="primary" size="sm">
+            <Button
+              type="submit"
+              variant="primary"
+              size="sm"
+              isLoading={isUploading}
+            >
               Upload Document
             </Button>
           </div>

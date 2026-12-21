@@ -11,6 +11,7 @@ import {
   FolderOpen,
   MapPin,
   MessageSquareText,
+  Mic,
   Plus,
   ShieldCheck,
 } from "lucide-react";
@@ -139,6 +140,13 @@ export default function DashboardPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <Link
+              href="/businesses/new?mode=voice"
+              className={buttonStyles({ variant: "outlineDark", size: "md" })}
+            >
+              <Mic className="h-4 w-4 text-teal-300" aria-hidden="true" />
+              <span>Voice Application</span>
+            </Link>
             <Link
               href="/businesses/new"
               className={buttonStyles({ variant: "outlineDark", size: "md" })}
