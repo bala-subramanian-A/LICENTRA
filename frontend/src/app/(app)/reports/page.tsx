@@ -9,6 +9,7 @@ import {
   Plus,
   Search,
 } from "lucide-react";
+import { useAuth } from "@/components/providers/AuthProvider";
 import { useToast } from "@/components/providers/ToastProvider";
 import { useWorkspace } from "@/components/providers/WorkspaceProvider";
 import { Badge } from "@/components/ui/Badge";
@@ -19,14 +20,42 @@ import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
 import { SkeletonCard } from "@/components/ui/Skeleton";
 import { EmptyState } from "@/components/ui/StateViews";
+import { reportsApi } from "@/lib/api/services";
 import { COMPLIANCE_DISCLAIMER } from "@/lib/mock/data";
 import { formatDate } from "@/lib/utils";
 import type { ComplianceReport } from "@/types";
 
 export default function ReportsPage() {
+  const { session } = useAuth();
   const { workspace, isLoadingData, generateReportForAssessment } =
     useWorkspace();
   const { notify } = useToast();
+
+  async function handleDownloadPdf(report: ComplianceReport) {
+    try {
+      const { blob, filename } = await reportsApi.downloadPdf(
+        report.id,
+        session?.access_token
+      );
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = filename;
+      anchor.click();
+      URL.revokeObjectURL(url);
+      notify({
+        variant: "success",
+        title: "FSSAI PDF downloaded",
+        description: filename,
+      });
+    } catch (err) {
+      notify({
+        variant: "error",
+        title: "PDF download failed",
+        description: err instanceof Error ? err.message : "Unable to download PDF.",
+      });
+    }
+  }
 
   const [search, setSearch] = React.useState("");
   const [businessFilter, setBusinessFilter] = React.useState("all");
@@ -215,7 +244,17 @@ export default function ReportsPage() {
                 </ul>
               </CardContent>
 
-              <div className="flex items-center justify-end gap-2 border-t border-border bg-slate-50/70 px-6 py-3 rounded-b-xl">
+              <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border bg-slate-50/70 px-6 py-3 rounded-b-xl">
+                {rep.hasPdf && (
+                  <Button
+                    variant="accent"
+                    size="sm"
+                    onClick={() => handleDownloadPdf(rep)}
+                    leftIcon={<Download className="h-3.5 w-3.5" />}
+                  >
+                    Download PDF
+                  </Button>
+                )}
                 <Button
                   variant="outline"
                   size="sm"
@@ -247,6 +286,16 @@ export default function ReportsPage() {
         className="max-w-2xl"
         footer={
           <>
+            {previewReport?.hasPdf && (
+              <Button
+                variant="accent"
+                size="sm"
+                onClick={() => handleDownloadPdf(previewReport)}
+                leftIcon={<Download className="h-3.5 w-3.5" />}
+              >
+                Download Official PDF
+              </Button>
+            )}
             {previewReport && (
               <Button
                 variant="outline"

@@ -16,6 +16,10 @@ class Settings(BaseSettings):
     supabase_url: str | None = None
     supabase_key: str | None = Field(default=None, repr=False)
 
+    gemini_api_key: str | None = Field(default=None, repr=False)
+    gemini_model: str = "gemini-3.5-flash"
+    gemini_fallback_model: str = "gemini-3.5-flash-lite"
+
     model_config = SettingsConfigDict(
         env_file=(BACKEND_DIR / ".env", ".env"),
         env_file_encoding="utf-8",

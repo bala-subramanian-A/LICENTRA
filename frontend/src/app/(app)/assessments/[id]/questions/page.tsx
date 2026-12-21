@@ -10,6 +10,7 @@ import {
   ClipboardCheck,
   Save,
 } from "lucide-react";
+import { VoiceAssessmentAssistant } from "@/components/assessments/VoiceAssessmentAssistant";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { useToast } from "@/components/providers/ToastProvider";
 import { useWorkspace } from "@/components/providers/WorkspaceProvider";
@@ -228,13 +229,9 @@ function QuestionWizard({
     }
   }
 
-  async function handleSubmit() {
-    if (!validateCurrentStep()) {
-      setStepError("Please complete this step before submitting.");
-      return;
-    }
+  async function submitAllAnswers(nextAnswers: Record<string, string | string[]>) {
     setIsSubmitting(true);
-    const result = await submitAssessment(assessment.id, answers);
+    const result = await submitAssessment(assessment.id, nextAnswers);
     setIsSubmitting(false);
 
     if (!result.ok) {
@@ -249,9 +246,17 @@ function QuestionWizard({
     notify({
       variant: "success",
       title: "Assessment submitted",
-      description: "Your readiness guidance has been generated.",
+      description: "Your FSSAI tier, required documents, and pre-filled form are ready.",
     });
     router.push(`/assessments/${assessment.id}/results`);
+  }
+
+  async function handleSubmit() {
+    if (!validateCurrentStep()) {
+      setStepError("Please complete this step before submitting.");
+      return;
+    }
+    await submitAllAnswers(answers);
   }
 
   return (
@@ -276,6 +281,18 @@ function QuestionWizard({
       </div>
 
       {/* Progress Header */}
+      <VoiceAssessmentAssistant
+        assessmentId={assessment.id}
+        questions={questions}
+        currentAnswers={answers}
+        isSubmitting={isSubmitting}
+        onApplyAnswers={(merged) => {
+          setStepError(null);
+          setAnswers(merged);
+        }}
+        onVerifyAndSubmit={() => submitAllAnswers(answers)}
+      />
+
       <Card>
         <CardContent className="p-5 space-y-3">
           <div className="flex items-center justify-between gap-4">

@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Building2, Save } from "lucide-react";
+import { VoiceBusinessAssistant } from "@/components/businesses/VoiceBusinessAssistant";
 import { useToast } from "@/components/providers/ToastProvider";
 import {
   type BusinessInput,
@@ -33,12 +34,14 @@ import type {
   BusinessEntityType,
   BusinessProfile,
   FoodBusinessCategory,
+  VoiceExtractedBusinessFields,
 } from "@/types";
 
 interface FormErrors {
   name?: string;
   addressLine1?: string;
   city?: string;
+  district?: string;
   state?: string;
   pincode?: string;
   contactEmail?: string;
@@ -69,9 +72,11 @@ const turnoverOptions = TURNOVER_BANDS.map((band) => ({
 export function BusinessForm({
   mode,
   initialBusiness,
+  initialVoiceOpen = false,
 }: {
   mode: "create" | "edit";
   initialBusiness?: BusinessProfile;
+  initialVoiceOpen?: boolean;
 }) {
   const router = useRouter();
   const { isBackendConfigured, createBusiness, updateBusiness } = useWorkspace();
@@ -94,6 +99,7 @@ export function BusinessForm({
     initialBusiness?.addressLine1 ?? ""
   );
   const [city, setCity] = React.useState(initialBusiness?.city ?? "");
+  const [district, setDistrict] = React.useState(initialBusiness?.district ?? "");
   const [state, setState] = React.useState(initialBusiness?.state ?? "Karnataka");
   const [pincode, setPincode] = React.useState(initialBusiness?.pincode ?? "");
   const [annualTurnoverBand, setAnnualTurnoverBand] = React.useState(
@@ -107,6 +113,77 @@ export function BusinessForm({
   );
   const [errors, setErrors] = React.useState<FormErrors>({});
   const [isSaving, setIsSaving] = React.useState(false);
+  const formRef = React.useRef<HTMLFormElement | null>(null);
+
+  const hasRequiredFormFields = React.useMemo(
+    () =>
+      name.trim().length >= 2 &&
+      addressLine1.trim().length >= 5 &&
+      city.trim().length > 0 &&
+      district.trim().length > 0 &&
+      state.trim().length > 0 &&
+      /^[1-9]\d{5}$/.test(pincode.trim()) &&
+      (!contactEmail.trim() ||
+        /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail.trim())),
+    [name, addressLine1, city, district, state, pincode, contactEmail]
+  );
+
+  const currentDraft = React.useMemo<VoiceExtractedBusinessFields>(
+    () => ({
+      name: name.trim() || null,
+      legalName: legalName.trim() || null,
+      entityType,
+      foodCategory,
+      foodCategorySummary: foodCategorySummary.trim() || null,
+      addressLine1: addressLine1.trim() || null,
+      city: city.trim() || null,
+      district: district.trim() || null,
+      state: state.trim() || null,
+      pincode: pincode.trim() || null,
+      annualTurnoverBand: annualTurnoverBand || null,
+      contactEmail: contactEmail.trim() || null,
+      contactPhone: contactPhone.trim() || null,
+    }),
+    [
+      name,
+      legalName,
+      entityType,
+      foodCategory,
+      foodCategorySummary,
+      addressLine1,
+      city,
+      district,
+      state,
+      pincode,
+      annualTurnoverBand,
+      contactEmail,
+      contactPhone,
+    ]
+  );
+
+  const applyVoiceFields = React.useCallback(
+    (fields: VoiceExtractedBusinessFields) => {
+      if (fields.name) setName(fields.name);
+      if (fields.legalName) setLegalName(fields.legalName);
+      if (fields.entityType) setEntityType(fields.entityType);
+      if (fields.foodCategory) setFoodCategory(fields.foodCategory);
+      if (fields.foodCategorySummary) {
+        setFoodCategorySummary(fields.foodCategorySummary);
+      }
+      if (fields.addressLine1) setAddressLine1(fields.addressLine1);
+      if (fields.city) setCity(fields.city);
+      if (fields.district) setDistrict(fields.district);
+      if (fields.state) setState(fields.state);
+      if (fields.pincode) setPincode(fields.pincode);
+      if (fields.annualTurnoverBand) {
+        setAnnualTurnoverBand(fields.annualTurnoverBand);
+      }
+      if (fields.contactEmail) setContactEmail(fields.contactEmail);
+      if (fields.contactPhone) setContactPhone(fields.contactPhone);
+      setErrors({});
+    },
+    []
+  );
 
   function validate(): boolean {
     const next: FormErrors = {};
@@ -120,10 +197,13 @@ export function BusinessForm({
     if (!city.trim()) {
       next.city = "City is required.";
     }
+    if (!district.trim()) {
+      next.district = "District is required.";
+    }
     if (!state.trim()) {
       next.state = "Operating state is required.";
     }
-    if (!/^\d{6}$/.test(pincode.trim())) {
+    if (!/^[1-9]\d{5}$/.test(pincode.trim())) {
       next.pincode = "Enter a valid 6-digit Indian PIN code.";
     }
     if (
@@ -137,11 +217,10 @@ export function BusinessForm({
     return Object.keys(next).length === 0;
   }
 
-  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function submitBusinessForm() {
     if (!validate()) return;
 
-    const payload: BusinessInput = {
+    const basePayload = {
       name: name.trim(),
       legalName: legalName.trim() || name.trim(),
       entityType,
@@ -150,19 +229,26 @@ export function BusinessForm({
         foodCategorySummary.trim() || FOOD_CATEGORY_LABELS[foodCategory],
       addressLine1: addressLine1.trim(),
       city: city.trim(),
+      district: district.trim(),
       state: state.trim(),
       pincode: pincode.trim(),
       annualTurnoverBand,
-      contactEmail: contactEmail.trim() || undefined,
-      contactPhone: contactPhone.trim() || undefined,
     };
 
     setIsSaving(true);
     const result =
       mode === "create"
-        ? await createBusiness(payload)
+        ? await createBusiness({
+            ...basePayload,
+            contactEmail: contactEmail.trim() || undefined,
+            contactPhone: contactPhone.trim() || undefined,
+          } satisfies BusinessInput)
         : initialBusiness
-          ? await updateBusiness(initialBusiness.id, payload)
+          ? await updateBusiness(initialBusiness.id, {
+              ...basePayload,
+              contactEmail: contactEmail.trim() || null,
+              contactPhone: contactPhone.trim() || null,
+            })
           : { ok: false, error: "Business record not found." };
     setIsSaving(false);
 
@@ -178,9 +264,14 @@ export function BusinessForm({
     notify({
       variant: "success",
       title: mode === "create" ? "Business added" : "Business updated",
-      description: `${payload.name} saved successfully.`,
+      description: `${basePayload.name} saved successfully.`,
     });
     router.push("/businesses");
+  }
+
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    await submitBusinessForm();
   }
 
   return (
@@ -203,7 +294,21 @@ export function BusinessForm({
         />
       )}
 
-      <form onSubmit={handleSubmit} noValidate>
+      <VoiceBusinessAssistant
+        mode={mode}
+        initialOpen={initialVoiceOpen}
+        isBackendConfigured={isBackendConfigured}
+        currentDraft={currentDraft}
+        hasRequiredFormFields={hasRequiredFormFields}
+        isSubmitting={isSaving}
+        onApplyExtractedFields={applyVoiceFields}
+        onVerifyAndSubmit={submitBusinessForm}
+        onFocusManualForm={() =>
+          formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+        }
+      />
+
+      <form ref={formRef} onSubmit={handleSubmit} noValidate>
         <Card>
           <CardHeader>
             <div className="flex items-center gap-3">
@@ -291,13 +396,21 @@ export function BusinessForm({
                 required
               />
 
-              <div className="grid gap-4 sm:grid-cols-3">
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <Input
                   label="City"
                   placeholder="e.g. Bengaluru"
                   value={city}
                   onChange={(e) => setCity(e.target.value)}
                   error={errors.city}
+                  required
+                />
+                <Input
+                  label="District"
+                  placeholder="e.g. Bengaluru Urban"
+                  value={district}
+                  onChange={(e) => setDistrict(e.target.value)}
+                  error={errors.district}
                   required
                 />
                 <Select
